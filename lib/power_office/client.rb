@@ -44,6 +44,10 @@ module PowerOffice
       @sales_orders ||= Resources::SalesOrders.new(self)
     end
 
+    def sub_ledger_number_series
+      @sub_ledger_number_series ||= Resources::SubLedgerNumberSeries.new(self)
+    end
+
     def vat_codes
       @vat_codes ||= Resources::VatCodes.new(self)
     end
