@@ -2,6 +2,8 @@ module PowerOffice
   # Lists answer an empty 204 when there is nothing to return. ProblemDetails
   # keys are documented both PascalCase and camelCase.
   class Response
+    TEXT_ERROR = /^\s*-- ([\w.\[\]]+): (.*)$/
+
     attr_reader :status, :headers, :data
 
     def initialize(status:, body:, headers: {})
@@ -30,16 +32,50 @@ module PowerOffice
       end
     end
 
-    def validation_errors
-      return {} unless data.is_a?(Hash)
+    # The number of pages a list has, 0 for an empty 204.
+    def total_pages
+      return 0 if status == 204
 
-      problem("errors") || {}
+      pagination.to_h.fetch("totalPages", 0).to_i
+    end
+
+    # Each field PowerOffice named, with its messages. PowerOffice names them in
+    # three shapes: ProblemDetails `errors` by field, a bare array of
+    # `{PropertyName, ErrorMessage}`, or a plain-text FluentValidation message
+    # with a " -- Field: message" line for each.
+    def validation_errors
+      case data
+      when Hash
+        errors = problem("errors")
+        errors.is_a?(Array) ? property_errors(errors) : errors || {}
+      when Array
+        property_errors(data)
+      when String
+        text_errors(data)
+      else
+        {}
+      end
     end
 
     private
 
     def problem(key)
       data[key] || data[key.capitalize]
+    end
+
+    def property_errors(errors)
+      errors.grep(Hash).each_with_object({}) do |error, fields|
+        field = error["PropertyName"] || error["propertyName"]
+        next unless field
+
+        (fields[field] ||= []) << (error["ErrorMessage"] || error["errorMessage"])
+      end
+    end
+
+    def text_errors(text)
+      text.scan(TEXT_ERROR).each_with_object({}) do |(field, message), fields|
+        (fields[field] ||= []) << message.strip
+      end
     end
 
     def parse(raw)
